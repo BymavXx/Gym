@@ -311,10 +311,12 @@ function weekSheet(){const wk=S.wk;
   if(x.dataset.x==='copy'){const pp=S.plans[ymd(addDays(parse(wk),-7))];if(!pp){toast('La semana anterior está vacía');return}setPlan(wk,p=>{const c=JSON.parse(JSON.stringify(pp.days||{}));Object.values(c).forEach(v=>delete v.hecho);p.days=c});closeSheet();toast('Semana copiada')}
   if(x.dataset.x==='clear'){if(!x.dataset.sure){x.dataset.sure=1;x.textContent='¿Seguro? Toca otra vez';return}setPlan(wk,p=>{p.days={}});closeSheet()}})}
 function genSheet(){const plans=gruposDe('Gimnasio',()=>true).map(([g])=>g);
- const nFav=Object.keys(S.meals).filter(isFav).length,st={plan:'',days:[0,1,2,3,4],todo:false,meals:'0',fav:nFav>0,per:'m'};
- const draw=sh=>{sh.querySelectorAll('[data-gp]').forEach(b=>b.classList.toggle('on',b.dataset.gp===st.plan));sh.querySelectorAll('[data-gd]').forEach(b=>b.classList.toggle('on',st.days.includes(+b.dataset.gd)));sh.querySelectorAll('[data-gm]').forEach(b=>b.classList.toggle('on',b.dataset.gm===st.meals));sh.querySelectorAll('[data-gper]').forEach(b=>b.classList.toggle('on',b.dataset.gper===st.per));sh.querySelectorAll('[data-gf]').forEach(b=>b.classList.toggle('on',(b.dataset.gf==='1')===st.fav))};
- sheet(`<h2>Generar comidas</h2><p class="mut sm" style="margin:0 0 10px">Los entrenos ya los reparte tu plan según tus días, tu objetivo y la fase en la que estás (ver Entreno → Gimnasio).</p>
+ const nFav=Object.keys(S.meals).filter(isFav).length,cur=[0,1,2,3,4,5,6].filter(i=>realesDia(dayOf(S.wk,i)).length),nG=[0,1,2,3,4,5,6].flatMap(i=>realesDia(dayOf(S.wk,i)).filter(id=>!esRun(id))).length,nR=[0,1,2,3,4,5,6].flatMap(i=>realesDia(dayOf(S.wk,i)).filter(esRun)).length,st={plan:'',days:[0,1,2,3,4],todo:false,meals:'0',fav:nFav>0,per:'m',dias:cur,diasCambio:false};
+ const draw=sh=>{sh.querySelectorAll('[data-gp]').forEach(b=>b.classList.toggle('on',b.dataset.gp===st.plan));sh.querySelectorAll('[data-gd]').forEach(b=>b.classList.toggle('on',st.days.includes(+b.dataset.gd)));sh.querySelectorAll('[data-gm]').forEach(b=>b.classList.toggle('on',b.dataset.gm===st.meals));sh.querySelectorAll('[data-gper]').forEach(b=>b.classList.toggle('on',b.dataset.gper===st.per));sh.querySelectorAll('[data-gf]').forEach(b=>b.classList.toggle('on',(b.dataset.gf==='1')===st.fav));sh.querySelectorAll('[data-gdia]').forEach(b=>b.classList.toggle('on',st.dias.includes(+b.dataset.gdia)));const ia=sh.querySelector('#gdInfo');if(ia)ia.innerHTML=st.dias.length<nG?`<span style="color:var(--red)">Tu plan tiene ${nG} sesiones de fuerza: elige al menos ${nG} días.</span>`:`${st.dias.length} días de ejercicio · ${7-st.dias.length} de descanso`};
+ sheet(`<h2>Generar planificación</h2>
  <h3 class="exg" style="margin-top:0">Periodo</h3><div class="chips"><button data-gper="w">${esc(weekLabel(S.wk))}</button><button data-gper="m">Mes: 4 semanas desde ${esc(weekLabel(S.wk).toLowerCase())}</button></div>
+ <h3 class="exg">Días de ejercicio</h3><div class="chips" style="flex-wrap:nowrap">${DC.map((c,k)=>`<button data-gdia="${k}" aria-label="${DIAS[k]}" style="min-width:40px;padding:0 6px">${c}</button>`).join('')}</div>
+ <p class="sm mut" style="margin:6px 0 0"><span id="gdInfo"></span><br>Tu plan reparte ${nG} sesiones de fuerza${nR?` y ${nR} carreras`:''} en los días que marques (las carreras, lejos del día de pierna). Los días sin marcar quedan como descanso.</p>
  <h3 class="exg">Comidas</h3><div class="chips"><button data-gm="n">No tocar</button><button data-gm="0">Rellenar huecos</button><button data-gm="1">Rehacer todo</button></div>
  <div class="chips" style="margin-top:8px"><button data-gf="1">★ Solo favoritas (${nFav})</button><button data-gf="0">Todas las recetas</button></div>
  <p class="sm mut" style="margin:6px 0 0">${nFav?'Se reparten tus favoritas por la semana':'Marca platos con ☆ en Comidas para usar solo tus favoritas'}. Un mismo plato no se repite hasta 3 días después.</p>
@@ -324,8 +326,9 @@ function genSheet(){const plans=gruposDe('Gimnasio',()=>true).map(([g])=>g);
   if(t.dataset.gd!=null){const k=+t.dataset.gd;st.days=st.days.includes(k)?st.days.filter(x=>x!==k):[...st.days,k].sort()}
   if(t.dataset.gm!=null)st.meals=t.dataset.gm;
   if(t.dataset.gper)st.per=t.dataset.gper;
+  if(t.dataset.gdia!=null){const k=+t.dataset.gdia;st.dias=st.dias.includes(k)?st.dias.filter(x=>x!==k):[...st.dias,k].sort();st.diasCambio=true}
   if(t.dataset.gf!=null){if(t.dataset.gf==='1'&&!nFav)return toast('Aún no tienes favoritas: márcalas con ☆ en Comidas');st.fav=t.dataset.gf==='1'}
-  if(t.dataset.x==='go'){generate(st);closeSheet();return}draw(sh)}})}
+  if(t.dataset.x==='go'){if(st.diasCambio&&!st.dias.length)return toast('Marca al menos un día de ejercicio');generate(st);closeSheet();return}draw(sh)}})}
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const isFav=id=>!!S.meals[id]?.fav;
 function favBtn(id){const on=isFav(id);return`<button data-fav="${esc(id)}" aria-label="${on?'Quitar de favoritas':'Marcar como favorita'}" aria-pressed="${on}" style="width:40px;height:44px;font-size:22px;color:${on?'#f59e0b':'var(--mut)'}">${on?'★':'☆'}</button>`}
@@ -346,12 +349,23 @@ function rellenarComidas(p,st,wk=S.wk){const prevWk=ymd(addDays(parse(wk),-7)),p
    const id=cand[0];d[s]=id;mark(id,i)}
   p.days[i]=d}
  return[...avisos]}
+function realesDia(d){return(d.ent||[]).filter(id=>id!=='descanso'&&S.workouts[id])}
+function esRun(id){const w=S.workouts[id];return id.startsWith('run-')||w?.plan==='Running'}
+function repartirDias(p,sel){const gym=[],run=[];for(let i=0;i<7;i++)for(const id of realesDia(p.days[i]||{}))(esRun(id)?run:gym).push(id);
+ sel=[...sel].sort();for(let i=0;i<7;i++){const d=p.days[i]||{};d.ent=[];if(d.hecho)for(const k of Object.keys(d.hecho))if(k.startsWith('e_'))delete d.hecho[k];p.days[i]=d}
+ let sobra=0;gym.forEach((id,j)=>{if(j<sel.length)p.days[sel[j]].ent.push(id);else sobra++});
+ const leg=sel.filter(i=>p.days[i].ent.some(id=>/-(pa|pb)$/.test(id)));
+ const ord=[...sel.filter(i=>!p.days[i].ent.length&&!leg.includes(i-1)),...sel.filter(i=>!p.days[i].ent.length&&leg.includes(i-1)),...sel.filter(i=>p.days[i].ent.length&&!leg.includes(i)),...sel.filter(i=>leg.includes(i))];
+ run.forEach((id,j)=>{if(ord.length)p.days[ord[j%ord.length]].ent.push(id)});
+ for(let i=0;i<7;i++)if(!p.days[i].ent.length)p.days[i].ent=['descanso'];return sobra}
 function generate(st){const ws=Object.entries(S.workouts).filter(([,w])=>w.plan!=='Running'&&grupoDe(w)===st.plan).sort((a,b)=>(a[1].orden||9)-(b[1].orden||9)).map(([id])=>id);
- if(!st.plan&&st.meals==='n'){toast('No hay nada que cambiar');return}
+ if(!st.plan&&st.meals==='n'&&!st.diasCambio){toast('No hay nada que cambiar');return}let sobra=0;
  const avisos=new Set(),wks=semanasDesde(S.wk,st.per==='m'?4:1);let wi=0;
  for(const wk of wks)setPlan(wk,p=>{p.days=p.days||{};
   if(st.meals!=='n')rellenarComidas(p,st,wk).forEach(a=>avisos.add(a));
+  if(st.diasCambio)sobra=Math.max(sobra,repartirDias(p,st.dias));
   if(st.plan&&ws.length)for(let i=0;i<7;i++){const d=p.days[i]||{};d.ent=st.days.includes(i)?[ws[wi++%ws.length]]:[];p.days[i]=d}});
+ if(sobra)return toast(`Has elegido menos días que sesiones de fuerza: ${sobra} sesión${sobra>1?'es':''} se ha${sobra>1?'n':''} quitado. Cambia tus días de fuerza en ⚙️ para ajustar el plan.`);
  toast(avisos.size?`Hay pocas favoritas de ${[...avisos].join(', ')}: algún plato se repite antes de 3 días`:wks.length>1?`${wks.length} semanas planificadas: del ${parse(wks[0]).getDate()}/${parse(wks[0]).getMonth()+1} al ${addDays(parse(wks.at(-1)),6).getDate()}/${addDays(parse(wks.at(-1)),6).getMonth()+1}`:'Semana actualizada')}
 
 /* ---------- ENTRENOS ---------- */
