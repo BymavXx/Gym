@@ -265,7 +265,8 @@ function renderInicio(){
  </section>${volFalta(wk,i,tp)}${progresoCard(wk,i)}
  ${planOf(wk).fase||planOf(wk).nota?`<div class="wn"><b>${esc(planOf(wk).fase||'')}</b>${planOf(wk).nota?' · '+esc(planOf(wk).nota):''}</div>`:''}
  <div class="rows">
-  ${ents.length?ents.map(id=>{const w=S.workouts[id];return row('Entreno',esc(w.nombre),(()=>{const c=S.carreras[d.carrera];return c&&(w.plan==='Running'||w.tipo==='Running'||w.tipo==='Cardio')?`Hecho: ${esc(c.km)} km · ${pace(c.ritmo)}/km${c.fcMed?' · '+esc(c.fcMed)+' ppm':''}`:`${(w.ejercicios||[]).length} ejercicios · ~${fmt(w.kcal)} kcal`})(),'w:'+esc(id),h['e_'+id],'e_'+esc(id),0,th(w))}).join(''):row('Entreno','Descanso · añadir sesión','','pickw',0,'',1,th(null))}
+  ${(()=>{const reales=ents.filter(x=>x!=='descanso'),fd=ymd(addDays(parse(wk),i));return reales.length?'':row('Descanso','Día de descanso',fd<=ymd(today)?'Recuperación ✓ · toca para añadir una sesión':'Previsto · toca si quieres añadir una sesión','pickw',fd<=ymd(today)||h.e_descanso,'e_descanso',0,`<span class="th" style="display:grid;place-items:center;font-size:30px;background:var(--bg)">😴</span>`)})()}
+  ${ents.filter(x=>x!=='descanso').length?ents.filter(x=>x!=='descanso').map(id=>{const w=S.workouts[id];return row('Entreno',esc(w.nombre),(()=>{const c=S.carreras[d.carrera];return c&&(w.plan==='Running'||w.tipo==='Running'||w.tipo==='Cardio')?`Hecho: ${esc(c.km)} km · ${pace(c.ritmo)}/km${c.fcMed?' · '+esc(c.fcMed)+' ppm':''}`:`${(w.ejercicios||[]).length} ejercicios · ~${fmt(w.kcal)} kcal`})(),'w:'+esc(id),h['e_'+id],'e_'+esc(id),0,th(w))}).join(''):''}
   ${SL().map(([s,lab])=>{const m=S.meals[d[s]];return m?row(lab,esc(m.nombre),`${(()=>{const t=slotTot(m,s,d);return t?fmt(t.k)+' kcal · ×'+String(t.f).replace('.',',')+(t.extra?' + extra':''):fmt(m.kcal)+' kcal'})()}${m.tiempo?' · '+esc(m.tiempo)+' min':''}`,'m:'+s,h[s],s,0,th(m)):row(lab,'+ Elegir plato','','pick:'+s,0,'',1,th(null))}).join('')}
   ${stRowHtml(ymd(addDays(parse(wk),i)))}
  </div>
@@ -729,8 +730,8 @@ function construirPlan(R){const start=monday(parse(R.inicio||ymd(today))),out={p
   const vol=R.meta==='volumen',metaK=vol?'volumen':R.meta==='mantener'?'mantener':'perder';const prev=S.plans[wk]||{days:{}},days={};
   for(let d=0;d<7;d++){const old=prev.days?.[d]||{},keep={};for(const s of['des','com','sna','cen','sn2','hecho'])if(old[s]!=null)keep[s]=old[s];days[d]={...keep,ent:[]}}
   gDays.forEach((d,j)=>{const id=`mp-${meso}-${keysW[j]}`;if(S.workouts[id])days[d].ent.push(id)});
-  let runMin=0;rDays.forEach((d,i)=>{const id=`run-${wk}-${i}`,ses=runSesion(tipos[i],R,n,k,deload);out.runs[id]=ses;days[d].ent.push(id);runMin+=ses.duracion-10});
-  out.plans[wk]={days,semana:n,fase:meso===5?'Cierre':`Mesociclo ${Math.min(c6,99)} · ${FASE[metaK][meso-1]}`,nota:(deload?'Semana de descarga: haz la mitad de series con el mismo peso.':FASEOBJ[metaK][meso-1])+(runs?` Running: ${runs} salida${runs>1?'s':''}, ~${runMin} min.`:'')}}
+  let runMin=0;const fillRest=()=>{for(let d=0;d<7;d++)if(!days[d].ent.length)days[d].ent=['descanso']};rDays.forEach((d,i)=>{const id=`run-${wk}-${i}`,ses=runSesion(tipos[i],R,n,k,deload);out.runs[id]=ses;days[d].ent.push(id);runMin+=ses.duracion-10});
+  fillRest();out.plans[wk]={days,semana:n,fase:meso===5?'Cierre':`Mesociclo ${Math.min(c6,99)} · ${FASE[metaK][meso-1]}`,nota:(deload?'Semana de descarga: haz la mitad de series con el mismo peso.':FASEOBJ[metaK][meso-1])+(runs?` Running: ${runs} salida${runs>1?'s':''}, ~${runMin} min.`:'')}}
  return out}
 async function crearPlan(R){const P={...S.perfil,nombre:String(R.nombre||'').trim(),sexo:R.sexo,nacimiento:R.nacimiento,edad:edadDe(R.nacimiento)??num(S.perfil.edad),altura:num(R.altura),peso:num(R.peso),
   medidas:Object.fromEntries(MEDIDAS.map(([k])=>[k,num(R[k])]).filter(([,v])=>v!=null)),exp:R.exp,correr:R.correr,diasGym:+R.diasGym,diasRun:+R.diasRun,lugar:R.lugar,inicio:R.inicio,semanas:nSemR(R),meta:R.meta||'perder',intol:R.intol||[],comidas:+R.comidas||4,raciones:S.perfil.raciones||((R.meta==='volumen')?'auto':'fijas'),grasaObj:num(R.grasaObj),pesoDeseado:R.meta==='volumen'?num(R.pesoDeseado):null,act:num(R.act)||1.2,registrado:true,reloj:S.perfil.reloj||{}};
@@ -1223,7 +1224,7 @@ function protAviso(p){const P=S.perfil,o=num(P.objP);if(!o||!p||p>=o*.9)return''
   <p style="margin:0 0 6px">Algunas personas usan suplementos de proteína (por ejemplo, en polvo) para llegar a la cifra diaria. <b>No es una recomendación</b>: no somos profesionales sanitarios. Si te interesa, infórmate con un dietista-nutricionista.</p>
   <a href="https://pubmed.ncbi.nlm.nih.gov/28642676/" target="_blank" rel="noopener">ISSN · Proteína y ejercicio (2017)</a></div></details>`}
 /* ---------- quesito de progreso ---------- */
-function cumpl(wk,i){const d=dayOf(wk,i),h=d.hecho||{};let p=0,c=0;SL().forEach(([s])=>{if(d[s]){p++;if(h[s])c++}});(d.ent||[]).forEach(id=>{if(S.workouts[id]){p++;if(h['e_'+id])c++}});if(!p){p=1;if(actsDia(ymd(addDays(parse(wk),i))).length)c=1}return{p,c}}
+function cumpl(wk,i){const d=dayOf(wk,i),h=d.hecho||{};let p=0,c=0;SL().forEach(([s])=>{if(d[s]){p++;if(h[s])c++}});(d.ent||[]).forEach(id=>{if(id!=='descanso'&&S.workouts[id]){p++;if(h['e_'+id])c++}});if(!p){p=1;if(actsDia(ymd(addDays(parse(wk),i))).length||ymd(addDays(parse(wk),i))<=ymd(today))c=1}return{p,c}}
 function donut(pct,lab,sz,col){const r=sz/2-7,L=2*Math.PI*r;return`<svg viewBox="0 0 ${sz} ${sz}" width="${sz}" height="${sz}" role="img" aria-label="${lab}: ${pct} %"><circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="var(--bg)" stroke-width="10"/><circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L*(1-pct/100)}" transform="rotate(-90 ${sz/2} ${sz/2})" style="transition:stroke-dashoffset .6s ease"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${sz/4.4}" font-weight="800" fill="var(--ink)">${pct}%</text></svg>`}
 function progresoCard(wk,i){const hoy=cumpl(wk,i);let P=0,C=0;for(let k=0;k<7;k++){const x=cumpl(wk,k);P+=x.p;C+=x.c}
  const ph=Math.round(hoy.c/hoy.p*100),pw=Math.round(C/P*100);let racha=0;for(let k=i;k>=0;k--){const x=cumpl(wk,k);if(x.c/x.p>=.8)racha++;else if(k<i)break}
@@ -1232,7 +1233,7 @@ function progresoCard(wk,i){const hoy=cumpl(wk,i);let P=0,C=0;for(let k=0;k<7;k+
  return`<section class="card" style="margin-top:10px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-items:end;text-align:center;margin-bottom:10px">
   <div>${donut(ph,'Hoy',88,ph>=100?'var(--ok)':'var(--red)')}<div class="sm mut">Hoy · ${hoy.c}/${hoy.p}</div></div>
   <div>${donut(pw,'Semana',72,'#2563eb')}<div class="sm mut">Semana</div></div>
-  <div>${tt?donut(tt.pct,'Plan completo',72,'#7c3aed'):''}<div class="sm mut">${tt?`Plan · ${tt.dia?'día '+tt.dia+'/'+tt.N:'no empezado'}`:'Plan'}</div></div></div>
+  <div>${tt?donut(tt.pct,'Progreso total',72,'#7c3aed'):''}<div class="sm mut">Progreso total${tt?`<br><small>${tt.dia?'día '+tt.dia+' de '+tt.N:'empieza el '+parse(planW1()).getDate()+'/'+(parse(planW1()).getMonth()+1)}</small>`:''}</div></div></div>
   <div><b style="font-size:16px;line-height:1.25;display:block">${msg}</b>${racha>1?`<span class="sm" style="color:var(--red);font-weight:700">Racha de ${racha} días ≥80 %</span>`:'<span class="sm mut">Cada ✓ suma a tu progreso</span>'}</div></section>`}
 /* ---------- sincronizar reloj ---------- */
 function syncBar(date){const r=S.perfil.reloj||{},a=actOf(date);const f=a?.fuente&&a.fuente!=='manual'&&a.sync?new Date(a.sync):null;
