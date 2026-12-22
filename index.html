@@ -1059,8 +1059,8 @@ function editObjPesoMan(){const op=objPeso();
  sh=>{sh.onclick=e=>{if(e.target.closest('[data-close]'))closeSheet()};sh.querySelector('#opf').onsubmit=e=>{e.preventDefault();const g=i=>num(sh.querySelector('#op-'+i).value);
   const P={...S.perfil};const a=g('min'),b=g('max');if(a!=null){P.obj=Math.min(a,b??a);P.objMax=Math.max(a,b??a)}const gg=g('g');if(gg!=null)P.grasaObj=gg;
   S.perfil=P;save('settings/perfil',P);closeSheet();render();toast('Objetivo guardado')}})}
-function renderProgreso(){const v=['seg','ase'].includes(S.f.pv)?S.f.pv:'obj';if(v==='seg')renderSeguimiento();else if(v==='ase')renderAsesor();else renderObjetivos();
- $('#view').insertAdjacentHTML('afterbegin',`<div class="chips" style="margin-bottom:10px"><button data-pv="obj" class="${v==='obj'?'on':''}">Objetivos</button><button data-pv="seg" class="${v==='seg'?'on':''}">Seguimiento</button><button data-pv="ase" class="${v==='ase'?'on':''}">✦ Asesor</button></div>`)}
+function renderProgreso(){const v=['seg','ase','ase2'].includes(S.f.pv)?S.f.pv:'obj';if(v==='seg')renderSeguimiento();else if(v==='ase')renderAsesor();else if(v==='ase2')renderAsesor2();else renderObjetivos();
+ $('#view').insertAdjacentHTML('afterbegin',`<div class="chips" style="margin-bottom:10px"><button data-pv="obj" class="${v==='obj'?'on':''}">Objetivos</button><button data-pv="seg" class="${v==='seg'?'on':''}">Seguimiento</button><button data-pv="ase" class="${v==='ase'?'on':''}">✦ Asesor</button><button data-pv="ase2" class="${v==='ase2'?'on':''}">Asesor 2</button></div>`)}
 
 /* ---------- ASESOR (IA) ---------- */
 const AS={sample:undefined,busy:false,chat:null,err:''};
@@ -1618,12 +1618,102 @@ function totalCard(){const a=planW1();if(!a)return'';const T=totSem(),N=T*7,hoy=
    ${dia?`<polygon points="${X(0)},${Y(0)} ${real} ${X(lim-1)},${Y(0)}" fill="var(--red)" opacity=".12"/><polyline points="${real}" fill="none" stroke="var(--red)" stroke-width="2.5"/><circle cx="${X(lim-1)}" cy="${Y(ac[lim-1])}" r="4" fill="var(--red)"/>`:''}</svg>
   <div class="sm" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px"><span><b style="color:var(--red)">━</b> Lo que has hecho</span><span><b style="color:var(--mut)">┅</b> Lo planificado</span><span class="mut">${C} de ${P} comidas y entrenos</span></div></section>`}
 
+/* ---------- ASESOR 2 (reglas, sin IA) ---------- */
+const A2={chat:[]};
+const fr=(s)=>{const m=/^(\d+)\/(\d+)$/.exec(s||'');return m&&+m[2]?{h:+m[1],p:+m[2]}:null};
+const kg=v=>String(r1(v)).replace('.',',');
+function analisisReglas(){const D=datosAsesor(),P=S.perfil,meta=metaDe(),op=objPeso(),pts=[],acc=[],add=(tipo,area,titulo,texto,accion,peso)=>{pts.push({tipo,area,titulo,texto,peso:peso??(tipo==='alerta'?3:tipo==='mejorar'?2:1)});if(accion)acc.push({t:accion,p:tipo==='alerta'?3:tipo==='mejorar'?2:1})};
+ const M=D.mediciones.filter(m=>m.pesoKg),ini=planW1(),empezado=ini&&ini<=ymd(today),w=M.length?M.at(-1).pesoKg:num(P.peso);
+ /* antes de empezar */
+ if(!empezado&&ini){const f=parse(ini);add('mejorar','habitos','Prepara el arranque',`Tu plan empieza el ${f.getDate()}/${f.getMonth()+1}. Esta semana es ideal para dejarlo todo listo.`,'Haz la medición inicial (peso, cintura y cuello) el día que empieces',1);
+  const tieneComidas=Object.keys(S.plans).some(wk=>wk>=ini&&Object.values(S.plans[wk].days||{}).some(d=>SL().some(([s])=>d[s])));
+  if(!tieneComidas)add('mejorar','nutricion','Comidas sin planificar','Aún no has elegido comidas para las primeras semanas.','Pulsa Generar y planifica el primer mes de comidas',2);
+  else add('bien','nutricion','Comidas planificadas','Ya tienes comidas puestas para empezar.');
+  if(!Object.values(S.meals).some(m=>m.fav))add('mejorar','nutricion','Sin favoritas','Marcar 3-4 platos favoritos por comida hace la planificación más fácil de cumplir.','Marca con ☆ tus platos favoritos en Comidas',1)}
+ /* peso */
+ let rate=null,ratePct=null;
+ if(M.length>=2){const a=M.slice(-5),w0=a[0].pesoKg,w1=a.at(-1).pesoKg,sem=Math.max(1,(parse(a.at(-1).fecha)-parse(a[0].fecha))/6048e5);rate=(w1-w0)/sem;ratePct=rate/w0*100;
+  const rs=`${rate>0?'+':''}${kg(rate)} kg/semana (${rate>0?'+':''}${String(Math.round(ratePct*100)/100).replace('.',',')} %)`;
+  if(meta==='perder'){if(ratePct<-1)add('alerta','peso','Bajas demasiado rápido',`Vas a ${rs}. Por encima del 1 % semanal aumenta el riesgo de perder músculo.`,'Sube unas 150-200 kcal al día (un snack más)');
+   else if(ratePct<=-.5)add('bien','peso','Ritmo de pérdida ideal',`Vas a ${rs}, dentro del 0,5-1 % recomendado.`);
+   else if(ratePct<=-.2)add('mejorar','peso','Ritmo algo lento',`Vas a ${rs}. Es sostenible, pero por debajo del 0,5 % semanal.`,'Baja unas 100-150 kcal al día o suma 20-30 min de paseo diario');
+   else if(ratePct<.2)add('mejorar','peso','Peso estancado',`Tu peso apenas cambia (${rs}). Revisa que marques bien todo lo que comes.`,'Revisa raciones y aceites, y baja unas 150 kcal al día',2.5);
+   else add('alerta','peso','El peso sube',`Estás subiendo ${rs} y tu objetivo es perder grasa.`,'Ajusta las raciones a tu objetivo de calorías y marca cada comida')}
+  else if(meta==='volumen'){if(ratePct<.1)add('mejorar','peso','No estás ganando peso',`Vas a ${rs}. Para ganar músculo hace falta subir un 0,25-0,5 % por semana.`,'Añade unas 150-200 kcal al día (snack extra o más ración)',2.5);
+   else if(ratePct<.25)add('mejorar','peso','Ganancia lenta',`Vas a ${rs}, algo por debajo del 0,25 % semanal.`,'Suma unas 100-150 kcal al día');
+   else if(ratePct<=.5)add('bien','peso','Ganancia ideal',`Vas a ${rs}, en el rango de 0,25-0,5 % semanal.`);
+   else if(ratePct<=.75)add('mejorar','peso','Subes algo rápido',`Vas a ${rs}. Por encima del 0,5 % una parte será grasa.`,'Quita unas 100 kcal al día');
+   else add('alerta','peso','Subes demasiado rápido',`Vas a ${rs}: gran parte de lo que subes será grasa.`,'Quita unas 150-200 kcal al día')}
+  else{if(Math.abs(ratePct)<=.25)add('bien','peso','Peso estable',`Tu peso se mantiene (${rs}).`);else add('mejorar','peso','El peso se mueve',`Vas a ${rs} y tu objetivo es mantener.`,ratePct>0?'Quita unas 100-150 kcal al día':'Suma unas 100-150 kcal al día')}}
+ else if(empezado)add('mejorar','peso','Faltan mediciones',`Tengo ${M.length} medición${M.length===1?'':'es'}: necesito al menos 2 semanas para ver tu tendencia.`,'Sube tu peso y medidas cada semana en Seguimiento',2);
+ /* cintura y grasa */
+ const C=D.mediciones.filter(m=>m.cinturaCm);if(C.length>=2){const dc=C.at(-1).cinturaCm-C[0].cinturaCm;
+  if(meta==='perder')dc<0?add('bien','grasa','La cintura baja',`Has perdido ${kg(-dc)} cm de cintura: estás perdiendo grasa.`):add('mejorar','grasa','La cintura no baja',`Tu cintura ha cambiado ${dc>0?'+':''}${kg(dc)} cm.`,null);
+  else if(meta==='volumen'&&dc>2)add('mejorar','grasa','La cintura crece',`Tu cintura ha subido ${kg(dc)} cm: puede que estés ganando más grasa de la cuenta.`,'Reduce un poco el superávit (100 kcal)')}
+ const G=D.mediciones.filter(m=>m.grasaPct!=null);if(G.length&&meta==='perder'){const g=G.at(-1).grasaPct;if(g<=op.grasa)add('bien','grasa','Objetivo de grasa alcanzado',`Estás en un ${kg(g)} % de grasa, tu objetivo era ${kg(op.grasa)} %.`,'Plantéate pasar a mantener o a ganar músculo')}
+ /* adherencia */
+ const Wk=D.semanas.filter(s=>s.semana>=1).slice(-2),sum=k=>Wk.map(s=>fr(s[k])).filter(Boolean).reduce((a,x)=>({h:a.h+x.h,p:a.p+x.p}),{h:0,p:0});
+ if(empezado&&Wk.length){const e=sum('entrenos'),c=sum('comidas');
+  if(e.p){const r=e.h/e.p;r>=.8?add('bien','fuerza','Entrenos al día',`Has hecho ${e.h} de ${e.p} entrenos en las últimas semanas.`):r>=.5?add('mejorar','fuerza','Faltan entrenos',`Has hecho ${e.h} de ${e.p} entrenos (${Math.round(r*100)} %).`,'Si no te cuadran los días, cámbialos en Generar'):add('alerta','fuerza','Pocos entrenos',`Solo ${e.h} de ${e.p} entrenos hechos: sin entrenar fuerza es fácil perder músculo.`,'Prioriza las sesiones de fuerza; si hace falta, reduce días en ⚙️')}
+  if(c.p){const r=c.h/c.p;r>=.8?add('bien','nutricion','Comidas registradas',`Has marcado ${c.h} de ${c.p} comidas.`):add(r>=.5?'mejorar':'alerta','nutricion','Comidas sin marcar',`Solo has marcado ${c.h} de ${c.p} comidas: sin registrar no puedo saber si cumples tus calorías.`,'Marca ✓ cada comida al tomarla')}}
+ /* calorías y déficit */
+ const kc=Wk.map(s=>s.kcalMediaConsumida).filter(Boolean),obj=num(P.kcal),cR=sum('comidas');
+ if(kc.length&&obj&&cR.p&&cR.h/cR.p>=.8){const m=kc.reduce((a,b)=>a+b,0)/kc.length,d=(m-obj)/obj;if(Math.abs(d)>.12)add('mejorar','nutricion',d<0?'Comes menos de lo previsto':'Comes más de lo previsto',`Media de ${fmt(m)} kcal en los días registrados frente a ${fmt(obj)} kcal de objetivo.`,d<0&&meta!=='perder'?'Completa todas las comidas del plan, incluida la merienda':d>0&&meta==='perder'?'Ajusta raciones y evita picar entre horas':null)}
+ const df=Wk.map(s=>s.deficitMedio).filter(v=>v!=null);if(df.length&&meta==='perder'){const m=df.reduce((a,b)=>a+b,0)/df.length;if(m>800)add('alerta','nutricion','Déficit muy alto',`Tu déficit medio es de ~${fmt(m)} kcal al día. Más de ~500-750 compromete el músculo y la energía.`,'Come algo más los días de entreno')}
+ /* proteína planificada */
+ const wk=ymd(monday(today))<ini?ini:ymd(monday(today));if(wk){let ps=0,n=0;for(let i=0;i<7;i++){const t=dayTotals(wk,i);if(t.k){ps+=t.p;n++}}const oP=num(P.objP);
+  if(n&&oP){const pm=ps/n;pm<oP*.9?add('mejorar','nutricion','Proteína por debajo',`Tus platos planificados dan ~${r0(pm)} g de proteína al día frente a ${r0(oP)} g de objetivo.`,'Elige platos con más proteína (pollo, pescado, claras, lácteos, legumbres)'):add('bien','nutricion','Proteína cubierta',`Tus platos dan ~${r0(pm)} g de proteína al día (objetivo ${r0(oP)} g).`)}}
+ /* running */
+ if(runOn()&&meta!=='volumen'){const R=D.carreras.filter(c=>c.ritmo),oc=objCardio();if(R.length){const mejor=Math.min(...Object.values(S.carreras).filter(c=>esCarrera(c)&&c.seg>=oc.dur*60*.9&&c.ritmo).map(c=>c.ritmo),9999),larga=Math.max(...Object.values(S.carreras).filter(esCarrera).map(c=>c.seg||0));
+   mejor<=oc.ritmoMax?add('bien','running','Ritmo objetivo conseguido',`Ya corres ${oc.dur} min a ${pace(mejor)}/km.`):add('mejorar','running','Ritmo por mejorar',mejor<9999?`Tu mejor ritmo en ${oc.dur} min es ${pace(mejor)}/km; el objetivo es ${pace(oc.ritmoMax)}/km.`:`Aún no tienes una carrera de ${oc.dur} min para medir el ritmo.`,'Haz las salidas de ritmo a la velocidad marcada y las demás, suaves',1.5);
+   larga>=oc.larga*60*.97?add('bien','running','Aguantas la hora',`Tu carrera más larga es de ${Math.round(larga/60)} min.`):null}
+  else if(empezado)add('mejorar','running','Sin carreras registradas','No hay carreras importadas para seguir tu progreso.','Sincroniza Strava después de correr',1.5)}
+ /* constancia */
+ if(empezado){const r=contarDias(semanasPlan());if(r.nada>r.ent&&r.nada>3)add('alerta','habitos','Muchos días sin registrar',`Hay ${r.nada} días con entreno planificado sin marcar.`,'Marca cada día lo que hagas, aunque sea parcial')}
+ /* estado */
+ const al=pts.filter(p=>p.tipo==='alerta').length,me=pts.filter(p=>p.tipo==='mejorar').length,bi=pts.filter(p=>p.tipo==='bien').length;
+ const estado=!empezado&&ini?'sin_datos':!M.length&&!Wk.length?'sin_datos':al>=2?'desviado':al||me>=2?'atencion':'en_camino';
+ const top=[...pts].sort((a,b)=>b.peso-a.peso)[0];
+ const titular=estado==='sin_datos'?(ini&&!empezado?'Todo listo para empezar tu plan':'Necesito más datos para analizarte'):estado==='en_camino'?'Vas por buen camino, sigue así':top?top.titulo+(al?': corrígelo esta semana':''):'Revisa tu semana';
+ const metaTxt={perder:'perder grasa',volumen:'ganar músculo',mantener:'mantener'}[meta];
+ const resumen=[`Objetivo: ${metaTxt}${op.min!=null?` (${kg(op.min)} kg)`:''}.`,rate!=null?`Tu peso va a ${rate>0?'+':''}${kg(rate)} kg por semana.`:'Aún no hay tendencia de peso.',`${bi} punto${bi===1?'':'s'} a favor, ${me} a mejorar y ${al} alerta${al===1?'':'s'}.`].join(' ');
+ let prevision='';const tgt=meta==='volumen'?op.min:(op.max??op.min);
+ if(rate&&tgt&&w){const falta=tgt-w;if(falta*rate>0){const s2=Math.ceil(falta/rate),f=addDays(today,s2*7);prevision=`Al ritmo actual llegarías a ${kg(tgt)} kg en unas ${s2} semanas (hacia el ${f.getDate()}/${f.getMonth()+1}/${f.getFullYear()}).`;if(planWN()&&ymd(f)>ymd(addDays(parse(planWN()),6)))prevision+=' Es después de que termine tu plan: con las acciones de esta semana puedes acelerar el ritmo.'}else prevision=`Con la tendencia actual te alejas de tu objetivo de ${kg(tgt)} kg: aplica las acciones de esta semana.`}
+ else prevision=tgt?'Con 2-3 semanas de mediciones podré estimar cuándo llegas a tu objetivo.':'';
+ const acciones=[...new Map(acc.sort((a,b)=>b.p-a.p).map(a=>[a.t,a])).values()].slice(0,3).map(a=>a.t);
+ if(acciones.length<3&&estado!=='sin_datos')acciones.push('Mantén lo que estás haciendo y sube el seguimiento cada semana');
+ return{fecha:ymd(today),creado:new Date().toISOString(),estado,titular,resumen,puntos:pts.sort((a,b)=>b.peso-a.peso).slice(0,6).map(({peso,...p})=>p),acciones:[...new Set(acciones)].slice(0,3),prevision}}
+function respuestaReglas(q){const t=q.toLowerCase(),a=analisisReglas(),P=S.perfil,meta=metaDe(),pk=a.puntos.find(p=>p.area==='peso'),pn=a.puntos.filter(p=>p.area==='nutricion');
+ if(/prote/.test(t)){const p=pn.find(x=>/Prote/.test(x.titulo));return(p?p.texto:'Tu objetivo de proteína es de '+r0(P.objP)+' g al día.')+' Repártela en 4-5 tomas de 20-40 g. Alimentos ricos: pollo, pavo, pescado, huevos y claras, lácteos desnatados, legumbres. Hay quien usa suplementos de proteína, pero no es una recomendación: consúltalo con un profesional.'}
+ if(/calor|kcal|ajust|come/.test(t))return`Tu objetivo es ${fmt(P.kcal)} kcal al día. `+(pk?pk.texto+' ':'Necesito 2 semanas de peso para recomendarte un ajuste. ')+(a.acciones.find(x=>/kcal/.test(x))?'Mi recomendación: '+a.acciones.find(x=>/kcal/.test(x)).toLowerCase()+'.':'Por ahora no cambiaría las calorías.');
+ if(/ritmo|corr|4:30|5:00|running|carrera/.test(t)){const r=a.puntos.filter(p=>p.area==='running');return r.length?r.map(p=>p.texto).join(' ')+' Mejora con dos tipos de salida: una suave y larga y otra de ritmo; en Entreno → Guía tienes el plan por fases.':'Aún no tengo carreras tuyas. Sincroniza Strava después de correr y te diré cómo vas.'}
+ if(/baj|peso|estanc|r[aá]pido|lento/.test(t))return pk?pk.texto+' '+(a.acciones[0]?'Lo primero: '+a.acciones[0].toLowerCase()+'.':''):'Necesito al menos 2 mediciones semanales de peso para ver tu tendencia. Súbelas en Progreso → Seguimiento.';
+ if(/descans|cansad|recuper/.test(t))return'Descansa al menos 1-2 días a la semana y duerme 7-9 horas. Si notas cansancio acumulado o bajas de rendimiento varias sesiones, añade un día más de descanso o haz la semana de descarga.';
+ if(/prioriz|semana|hago|empez/.test(t))return a.acciones.length?'Esta semana prioriza: '+a.acciones.map((x,i)=>`${i+1}) ${x.toLowerCase()}`).join('; ')+'.':'Sigue tu plan como hasta ahora y registra lo que hagas.';
+ if(/entren|gym|gimnas|fuerza|series/.test(t)){const e=a.puntos.find(p=>p.area==='fuerza');return(e?e.texto+' ':'')+'Tu plan reparte cada músculo al menos 2 veces por semana y progresa por fases; míralo en Entreno → Gimnasio → Mi plan.'}
+ return'Soy el asesor de reglas: puedo responderte sobre calorías, proteína, peso, running, entrenos, descanso y qué priorizar esta semana. Prueba a preguntarme por uno de esos temas.'}
+function renderAsesor2(){const inf=analisisReglas(),ia=Object.entries(S.informes||{}).sort().at(-1)?.[1],sug=['¿Por qué no bajo más rápido?','¿Ajusto las calorías?','¿Llego al 4:30/km?','¿Qué priorizo esta semana?'];
+ const cmp=ia?(()=>{const aA=new Set(ia.puntos.map(p=>p.area)),aB=new Set(inf.puntos.map(p=>p.area)),com=[...aA].filter(x=>aB.has(x)),[eA,cA]=AS_EST[ia.estado]||AS_EST.sin_datos,[eB,cB]=AS_EST[inf.estado]||AS_EST.sin_datos;
+  return`<section class="card" style="margin-top:10px"><h3 class="exg" style="margin-top:0">Comparar con el Asesor IA</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" class="sm">
+   <div><b>✦ Asesor IA</b><div style="color:${cA};font-weight:700">● ${eA}</div><div>${esc(ia.titular)}</div><div class="mut">${parse(ia.fecha).getDate()}/${parse(ia.fecha).getMonth()+1}</div></div>
+   <div><b>Asesor 2</b><div style="color:${cB};font-weight:700">● ${eB}</div><div>${esc(inf.titular)}</div><div class="mut">hoy</div></div></div>
+   <p class="sm" style="margin:8px 0 0">${ia.estado===inf.estado?'✓ Coinciden en el estado general.':'✕ No coinciden en el estado general.'} Temas en común: ${com.length?com.map(esc).join(', '):'ninguno'}.${ia.fecha<ymd(addDays(today,-6))?' El análisis IA tiene más de una semana: vuelve a lanzarlo para comparar con datos actuales.':''}</p></section>`})():'<p class="sm mut" style="margin:10px 0 0">Cuando hagas un análisis con el ✦ Asesor IA, aquí podrás comparar los dos.</p>';
+ $('#view').innerHTML=`<section class="card" style="margin-bottom:10px"><h3 class="lab" style="color:var(--red);font-size:20px;margin:0">Asesor 2</h3>
+  <p class="sm mut" style="margin:4px 0 0">Analiza tus datos con reglas basadas en las mismas fuentes que el resto de la app. No usa IA: funciona siempre, sin conexión ni coste. Se actualiza solo con cada dato que registras. Orientativo: no sustituye a un médico o dietista.</p></section>
+ ${informeHtml(inf)}${cmp}
+ <section class="card" style="margin-top:10px"><h3 class="exg" style="margin-top:0">Pregúntale</h3>
+  <div id="a2Chat" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto;margin-bottom:8px">${A2.chat.map(x=>`<div style="max-width:86%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;${x.role==='user'?'margin-left:auto;background:var(--ink);color:var(--bg)':'background:var(--bg)'}">${esc(x.content)}</div>`).join('')}</div>
+  ${A2.chat.length?'':`<div class="chips" style="flex-wrap:wrap;margin-bottom:8px">${sug.map(s=>`<button data-a2q="${esc(s)}" style="font-size:14px">${esc(s)}</button>`).join('')}</div>`}
+  <form id="a2F" style="display:flex;gap:8px"><input id="a2Q" placeholder="Escribe tu pregunta…" autocomplete="off" style="flex:1;min-width:0"><button class="btn red" aria-label="Enviar">➤</button></form></section>`;
+ const f=$('#a2F');f.onsubmit=e=>{e.preventDefault();const i=$('#a2Q'),q=i.value.trim();i.value='';i.blur();if(q)preguntar2(q)};const b=$('#a2Chat');if(b)b.scrollTop=b.scrollHeight}
+function preguntar2(q){A2.chat.push({role:'user',content:q},{role:'assistant',content:respuestaReglas(q)});A2.chat=A2.chat.slice(-20);render()}
+
 /* ---------- eventos ---------- */
 document.addEventListener('change',e=>{if(e.target.id==='rwNum'){const i=S.perfil.inicio,k=Math.round(+e.target.value);e.target.blur();if(i&&k>=1&&k<=+e.target.max)S.f.rw=ymd(addDays(monday(parse(i)),(k-1)*7));else if(!e.target.value)S.f.rw='';else toast('Elige una semana del 1 al '+e.target.max);render()}});
 document.addEventListener('keydown',e=>{if(e.target.id==='rwNum'&&e.key==='Enter'){e.preventDefault();e.target.blur()}});
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||t.closest('#sheet'))return;const ds=t.dataset;
  if(ds.tab)return setTab(ds.tab);if(ds.go){if(ds.go==='seguimiento')S.f.pv='seg';return setTab(ds.go)}
- if(ds.pv){S.f.pv=ds.pv;return render()}if(ds.act==='menuPr')return menuSheet2();if(ds.fav)return toggleFav(ds.fav);if(ds.act==='soloFav'){S.f.soloFav=!S.f.soloFav;return render()}if(ds.dd!=null){toggleDescanso(S.wk,+ds.dd);return}if(ds.act==='descLibres')return descLibres();if(ds.cv){S.f.cv=ds.cv;return render()}if(ds.ms)return menuSheet(ds.ms);if(ds.act==='stSync')return stSync();if(ds.act==='sn2')return pickMeal('sn2');if(ds.act==='sync')return syncAhora();if(ds.act==='demoRun')return demoSheet();if(ds.act==='carroSem')return carroSemana();if(ds.act==='carroClr')return carroLimpiar();if(ds.act==='aptT'){S.f.apt=S.f.apt===false;return render()}if(ds.rwn!=null&&ds.rwn!==''){const k=+ds.rwn,i=S.perfil.inicio;S.f.rw=k>0&&i?ymd(addDays(monday(parse(i)),(k-1)*7)):'';render();return scrollTo({top:0})}if(ds.asgo!=null){S.f.pv='ase';return setTab('seguimiento')}if(ds.inf){S.f.inf=ds.inf;return render()}if(ds.asq)return preguntar(ds.asq);
+ if(ds.pv){S.f.pv=ds.pv;return render()}if(ds.a2q)return preguntar2(ds.a2q);if(ds.act==='menuPr')return menuSheet2();if(ds.fav)return toggleFav(ds.fav);if(ds.act==='soloFav'){S.f.soloFav=!S.f.soloFav;return render()}if(ds.dd!=null){toggleDescanso(S.wk,+ds.dd);return}if(ds.act==='descLibres')return descLibres();if(ds.cv){S.f.cv=ds.cv;return render()}if(ds.ms)return menuSheet(ds.ms);if(ds.act==='stSync')return stSync();if(ds.act==='sn2')return pickMeal('sn2');if(ds.act==='sync')return syncAhora();if(ds.act==='demoRun')return demoSheet();if(ds.act==='carroSem')return carroSemana();if(ds.act==='carroClr')return carroLimpiar();if(ds.act==='aptT'){S.f.apt=S.f.apt===false;return render()}if(ds.rwn!=null&&ds.rwn!==''){const k=+ds.rwn,i=S.perfil.inicio;S.f.rw=k>0&&i?ymd(addDays(monday(parse(i)),(k-1)*7)):'';render();return scrollTo({top:0})}if(ds.asgo!=null){S.f.pv='ase';return setTab('seguimiento')}if(ds.inf){S.f.inf=ds.inf;return render()}if(ds.asq)return preguntar(ds.asq);
  if(ds.act==='asInf')return generarInforme();if(ds.act==='asClr'){AS.chat=[];save('settings/asesorChat',{msgs:[]});return render()}if(ds.act==='editOC')return editObjCardio();if(ds.act==='editOP')return editObjPeso();
  if(ds.day!=null){S.day=+ds.day;return render()}
  if(ds.open!=null){const o=ds.open;if(o==='pasos')return pasosSheet();if(o==='pickw')return pickWorkout();if(o.startsWith('pick:'))return pickMeal(o.slice(5));if(o.startsWith('m:'))return openDayMeal(o.slice(2));if(o.startsWith('w:'))return openDayWorkout(o.slice(2));return}
